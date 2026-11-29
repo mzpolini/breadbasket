@@ -63,6 +63,7 @@ vi.mock('../storage/farms', () => ({
   getFarmBySlug: vi.fn(async () => null),
   getFarmByDirectoryProfileId: vi.fn(async () => null),
   createFarm: vi.fn(async () => ({ id: 'farm_new' })),
+  updateFarm: vi.fn(async () => ({ id: 'farm_a' })),
 }))
 vi.mock('../storage/invitations', () => ({
   getInvitation: vi.fn(async () => ({
@@ -104,7 +105,7 @@ import { appendRules } from '../storage/harvest-rules'
 import { saveMessages } from '../storage/messages'
 import { assignFarmerToFarm, createUserIfAbsent } from '../storage/users'
 import { clerkClient } from '@clerk/nextjs/server'
-import { createFarm as createFarmRecord } from '../storage/farms'
+import { createFarm as createFarmRecord, getFarmByDirectoryProfileId, updateFarm as updateFarmRecord } from '../storage/farms'
 import { insertInvitation, markRevoked } from '../storage/invitations'
 import { revokeClerkInvitation, sendClerkInvitation } from '../invitations/clerk'
 import { issueKey, revokeKey } from '../api/keys'
@@ -160,6 +161,17 @@ const chatRequest = (farmId: unknown) =>
 /** Every admin action, called with plausible arguments. */
 const adminCalls: [string, () => Promise<unknown>][] = [
   ['createFarm', () => adminActions.createFarm({ name: 'New', slug: 'new' })],
+  [
+    'updateFarm',
+    () =>
+      adminActions.updateFarm({
+        farmId: 'farm_a',
+        name: 'A farm',
+        slug: 'greenacre',
+        directoryProfileId: 'ee386980-f991-f111-8076-70a8a59d34e9',
+        kyfVerified: true,
+      }),
+  ],
   ['assignFarmerToFarm', () => adminActions.assignFarmerToFarm('user_x', 'farm_a')],
   [
     'inviteToFarm',
@@ -226,6 +238,7 @@ describe('a farmer', () => {
   it.each(adminCalls)('is refused the admin action %s, and nothing happens', async (_name, call) => {
     await expect(call()).rejects.toThrow(NOT_FOUND)
     expect(createFarmRecord).not.toHaveBeenCalled()
+    expect(updateFarmRecord).not.toHaveBeenCalled()
     expect(assignFarmerToFarm).not.toHaveBeenCalled()
     expect(insertInvitation).not.toHaveBeenCalled()
     expect(sendClerkInvitation).not.toHaveBeenCalled()
@@ -261,12 +274,49 @@ describe('an admin', () => {
       await expect(call(), name).resolves.not.toThrow()
     }
     expect(createFarmRecord).toHaveBeenCalled()
+    expect(updateFarmRecord).toHaveBeenCalledWith('farm_a', {
+      name: 'A farm',
+      slug: 'greenacre',
+      directoryProfileId: 'ee386980-f991-f111-8076-70a8a59d34e9',
+      kyfVerified: true,
+      tagline: null,
+      market: null,
+    })
     expect(assignFarmerToFarm).toHaveBeenCalled()
     expect(insertInvitation).toHaveBeenCalled()
     expect(sendClerkInvitation).toHaveBeenCalled()
     expect(revokeClerkInvitation).toHaveBeenCalled()
     expect(issueKey).toHaveBeenCalledWith('MABFC directory: staging', 'user_admin')
     expect(revokeKey).toHaveBeenCalledWith('k1')
+  })
+
+  it('refuses a directory profile that already belongs to another farm', async () => {
+    vi.mocked(getFarmByDirectoryProfileId).mockResolvedValueOnce({ id: 'farm_other' } as never)
+    const result = await adminActions.updateFarm({
+      farmId: 'farm_a',
+      name: 'A farm',
+      slug: 'greenacre',
+      directoryProfileId: 'already-taken',
+    })
+    expect(result).toEqual({
+      ok: false,
+      error: 'Another farm already has directory profile already-taken.',
+    })
+    expect(updateFarmRecord).not.toHaveBeenCalled()
+  })
+
+  it('clears the directory profile when the field is left blank', async () => {
+    const result = await adminActions.updateFarm({
+      farmId: 'farm_a',
+      name: 'A farm',
+      slug: 'greenacre',
+      directoryProfileId: '  ',
+    })
+    expect(result).toEqual({ ok: true })
+    expect(updateFarmRecord).toHaveBeenCalledWith(
+      'farm_a',
+      expect.objectContaining({ directoryProfileId: null }),
+    )
   })
 
   it('may give a farm to someone who signed up uninvited, with the email Clerk has', async () => {

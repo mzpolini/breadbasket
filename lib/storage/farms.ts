@@ -92,3 +92,26 @@ export async function createFarm(farm: NewFarm): Promise<FarmRow> {
 
   return (await getFarm(id))!
 }
+
+export type FarmEdits = {
+  name: string
+  /** Already validated with `isValidSlug`. */
+  slug: string
+  /** Null clears it. A farm without one is left out of the directory API. */
+  directoryProfileId: string | null
+  kyfVerified: boolean
+  tagline: string | null
+  market: string | null
+}
+
+/**
+ * Change the fields an admin is allowed to edit.
+ *
+ * The farm ID is not among them. The directory stores it, so renaming the row's
+ * id would orphan that join. The directory profile id can change: it starts as
+ * a placeholder and is replaced with the real GUID.
+ */
+export async function updateFarm(id: string, edits: FarmEdits): Promise<FarmRow | null> {
+  await getDb().update(farms).set(edits).where(eq(farms.id, id))
+  return getFarm(id)
+}

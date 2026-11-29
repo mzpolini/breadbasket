@@ -18,6 +18,7 @@ import {
   getFarm,
   getFarmByDirectoryProfileId,
   getFarmBySlug,
+  updateFarm as updateFarmRecord,
 } from '@/lib/storage/farms'
 import {
   deleteInvitation,
@@ -110,6 +111,59 @@ export async function createFarm(input: NewFarmInput): Promise<ActionResult<{ fa
   })
   revalidatePath('/admin', 'layout')
   return { ok: true, farmId: farm.id }
+}
+
+export type FarmEditInput = {
+  farmId: string
+  name: string
+  slug: string
+  /** Blank clears the directory profile id. */
+  directoryProfileId?: string
+  kyfVerified?: boolean
+  tagline?: string
+  market?: string
+}
+
+/** Edit a farm that already exists. The farm ID stays as it is. */
+export async function updateFarm(input: FarmEditInput): Promise<ActionResult> {
+  await requireAdmin()
+
+  const farm = await getFarm(input.farmId)
+  if (!farm) return { ok: false, error: 'That farm no longer exists.' }
+
+  const name = input.name.trim()
+  if (!name) return { ok: false, error: 'A farm needs a name.' }
+
+  const typed = input.slug.trim()
+  const slug = isValidSlug(typed) ? typed : toSlug(typed || name)
+  if (!slug) return { ok: false, error: `"${typed}" can't be made into a farm stand URL.` }
+
+  const slugOwner = await getFarmBySlug(slug)
+  if (slugOwner && slugOwner.id !== farm.id) {
+    return { ok: false, error: `A farm already uses the URL /f/${slug}.` }
+  }
+
+  const directoryProfileId = input.directoryProfileId?.trim() || null
+  if (directoryProfileId) {
+    const profileOwner = await getFarmByDirectoryProfileId(directoryProfileId)
+    if (profileOwner && profileOwner.id !== farm.id) {
+      return { ok: false, error: `Another farm already has directory profile ${directoryProfileId}.` }
+    }
+  }
+
+  await updateFarmRecord(farm.id, {
+    name,
+    slug,
+    directoryProfileId,
+    kyfVerified: input.kyfVerified ?? false,
+    tagline: input.tagline?.trim() || null,
+    market: input.market?.trim() || null,
+  })
+  revalidatePath('/admin/farms')
+  revalidatePath(`/admin/farms/${farm.id}`)
+  revalidatePath(`/f/${farm.slug}`)
+  if (slug !== farm.slug) revalidatePath(`/f/${slug}`)
+  return { ok: true }
 }
 
 export type InviteInput = {

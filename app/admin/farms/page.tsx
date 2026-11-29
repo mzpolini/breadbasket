@@ -40,6 +40,7 @@ export default async function AdminFarmsPage() {
               <tr>
                 <th>Farm</th>
                 <th>Stand</th>
+                <th>Directory profile</th>
                 <th className="num">People</th>
                 <th className="num">Open invites</th>
                 <th>Last spoken</th>
@@ -58,6 +59,13 @@ export default async function AdminFarmsPage() {
                   <td>
                     <code className="text-xs">/f/{farm.slug}</code>
                     <div className="adm-small">{farm.kyfVerified ? 'KYF-verified' : 'not verified'}</div>
+                  </td>
+                  <td>
+                    {farm.directoryProfileId ? (
+                      <code className="text-xs break-all">{farm.directoryProfileId}</code>
+                    ) : (
+                      <span className="adm-muted">none</span>
+                    )}
                   </td>
                   <td className="num">{a?.people ?? 0}</td>
                   <td className="num">{a?.openInvitations ?? 0}</td>

@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { EditFarmForm } from '@/app/admin/_components/edit-farm-form'
 import { InvitationActions } from '@/app/admin/_components/invitation-actions'
 import { InviteForm } from '@/app/admin/_components/invite-form'
 import { requireAdmin } from '@/lib/auth/current-user'
@@ -51,7 +52,14 @@ export default async function AdminFarmPage({
           <h1>{farm.name}</h1>
           <p className="adm-sub">
             <code>{farm.id}</code> · stand at <code>{farmStandUrl(farm)}</code> ·{' '}
-            {farm.kyfVerified ? 'KYF-verified' : 'not KYF-verified (no public stand)'}
+            {farm.kyfVerified ? 'KYF-verified' : 'not KYF-verified (no public stand)'} ·{' '}
+            {farm.directoryProfileId ? (
+              <>
+                directory profile <code>{farm.directoryProfileId}</code>
+              </>
+            ) : (
+              'no directory profile'
+            )}
           </p>
           <div className="adm-links">
             <Link href={`/farm/${farm.id}`}>Open chat as this farm</Link>
@@ -61,6 +69,19 @@ export default async function AdminFarmPage({
           </div>
         </div>
       </header>
+
+      <section className="adm-section adm-card max-w-xl">
+        <h2>Edit farm</h2>
+        <EditFarmForm
+          farmId={farm.id}
+          name={farm.name}
+          slug={farm.slug}
+          directoryProfileId={farm.directoryProfileId ?? ''}
+          kyfVerified={farm.kyfVerified}
+          tagline={farm.tagline ?? ''}
+          market={farm.market ?? ''}
+        />
+      </section>
 
       <div className="adm-tiles adm-tiles--4">
         <Tile label="People" value={people.length} note={`${openInvitations} invitation${openInvitations === 1 ? '' : 's'} open`} />
